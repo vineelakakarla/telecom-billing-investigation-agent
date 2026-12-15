@@ -2,6 +2,9 @@ import json
 from pathlib import Path
 import os
 from openai import OpenAI
+from dotenv import load_dotenv
+
+load_dotenv(Path(__file__).resolve().parent.parent / ".env")
 
 client = OpenAI(api_key=os.environ["OPENAI_API_KEY"])
 VECTOR_STORE_ID = os.getenv("VECTOR_STORE_ID")

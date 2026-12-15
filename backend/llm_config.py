@@ -2,8 +2,19 @@ MODEL_LIST = [
     {
         "model_name": "telecom-agent",
         "litellm_params": {
-            "model": "openai/gpt-5.6-luna"
+            "model": "gemini/gemini-flash-lite-latest"
         }
+    },
+    {
+        "model_name": "telecom-agent-fallback",
+        "litellm_params": {
+            "model": "groq/openai/gpt-oss-120b"
+        }
+    }
+]
+FALLBACKS = [
+    {
+        "telecom-agent": ["telecom-agent-fallback"]
     }
 ]
 
