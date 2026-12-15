@@ -1,14 +1,24 @@
+import os
+from pathlib import Path
+from dotenv import load_dotenv
+
+ENV_PATH = Path(__file__).resolve().parents[1] / ".env"
+
+load_dotenv(ENV_PATH, override=True)
+
 MODEL_LIST = [
     {
         "model_name": "telecom-agent",
         "litellm_params": {
-            "model": "gemini/gemini-flash-lite-latest"
+            "model": "gemini/gemini-flash-lite-latest",
+            "api_key": os.environ["GEMINI_API_KEY"]
         }
     },
     {
         "model_name": "telecom-agent-fallback",
         "litellm_params": {
-            "model": "groq/openai/gpt-oss-120b"
+            "model": "groq/openai/gpt-oss-120b",
+            "api_key": os.environ["GROQ_API_KEY"]
         }
     }
 ]

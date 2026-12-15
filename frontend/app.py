@@ -1,12 +1,121 @@
 import streamlit as st
-from uuid import uuid4
-import sys
+import requests
 import os
 
-sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+from uuid import uuid4
+from response_formatter import render_response, render_text
 
-from backend.telecom_billing_agent_litellm_app import investigate_billing
 
+# ---------------------------------------------------------
+# Backend configuration
+# ---------------------------------------------------------
+
+BACKEND_URL = os.getenv(
+    "BACKEND_URL",
+    "http://127.0.0.1:8001"
+).rstrip("/")
+
+REQUEST_TIMEOUT = 180
+
+
+# ---------------------------------------------------------
+# Backend communication
+# ---------------------------------------------------------
+
+def create_error_response(message):
+
+    return {
+        "schema_version": "1.0",
+        "request_id": str(uuid4()),
+        "agent_type": "BILLING_AGENT",
+        "complaint_context": None,
+        "data": {
+            "response_type": "ERROR",
+            "message": message
+        }
+    }
+
+
+def call_backend(user_input):
+
+    try:
+
+        response = requests.post(
+            f"{BACKEND_URL}/chat",
+            json={
+                "message": user_input
+            },
+            timeout=REQUEST_TIMEOUT
+        )
+
+        response.raise_for_status()
+
+        result = response.json()
+
+        if (
+            not isinstance(result, dict)
+            or not isinstance(result.get("data"), dict)
+            or not result["data"].get("response_type")
+        ):
+
+            return create_error_response(
+                "An invalid response was received "
+                "from the billing service."
+            )
+
+        return result
+
+    except requests.exceptions.ConnectionError:
+
+        return create_error_response(
+            "Unable to connect to the billing service. "
+            "Please ensure the backend is running."
+        )
+
+    except requests.exceptions.Timeout:
+
+        return create_error_response(
+            "The investigation is taking longer than expected. "
+            "Please try again later."
+        )
+
+    except requests.exceptions.HTTPError:
+
+        return create_error_response(
+            "The billing service encountered an error. "
+            "Please try again later."
+        )
+
+    except (requests.exceptions.RequestException, ValueError):
+
+        return create_error_response(
+            "Unable to process the billing service response."
+        )
+
+
+# ---------------------------------------------------------
+# Message rendering
+# ---------------------------------------------------------
+
+def display_message(message):
+
+    content = message["content"]
+
+    if (
+        message["role"] == "assistant"
+        and isinstance(content, dict)
+    ):
+
+        render_response(content)
+
+    else:
+
+        render_text(content)
+
+
+# ---------------------------------------------------------
+# Application title
+# ---------------------------------------------------------
 
 st.title("Telecom Billing Agent")
 
@@ -16,6 +125,7 @@ st.title("Telecom Billing Agent")
 # ---------------------------------------------------------
 
 if "chats" not in st.session_state:
+
     st.session_state.chats = {
         "chat_1": {
             "title": "New Chat",
@@ -25,6 +135,7 @@ if "chats" not in st.session_state:
 
 
 if "active_chat_id" not in st.session_state:
+
     st.session_state.active_chat_id = "chat_1"
 
 
@@ -50,8 +161,9 @@ with st.sidebar:
 
     if st.button(
         "New Chat",
-        use_container_width=True
+        width="stretch"
     ):
+
         create_new_chat()
         st.rerun()
 
@@ -62,8 +174,9 @@ with st.sidebar:
         if st.button(
             chat["title"],
             key=f"btn_{chat_id}",
-            use_container_width=True
+            width="stretch"
         ):
+
             st.session_state.active_chat_id = chat_id
             st.rerun()
 
@@ -101,7 +214,8 @@ if not active_chat["messages"]:
 for message in active_chat["messages"]:
 
     with st.chat_message(message["role"]):
-        st.write(message["content"])
+
+        display_message(message)
 
 
 # ---------------------------------------------------------
@@ -132,20 +246,23 @@ if user_input:
         }
     )
 
+    # Display user message
     with st.chat_message("user"):
-        st.write(user_input)
 
+        render_text(user_input)
 
-    # -----------------------------------------------------
-    # Call backend agent
-    # -----------------------------------------------------
+    # Call backend and display assistant response
+    with st.chat_message("assistant"):
 
-    assistant_response = investigate_billing(
-        user_input
-    )
+        with st.spinner("Processing your billing query..."):
 
+            assistant_response = call_backend(
+                user_input
+            )
 
-    # Store assistant response
+        render_response(assistant_response)
+
+    # Store structured assistant response
     active_chat["messages"].append(
         {
             "role": "assistant",
@@ -153,7 +270,4 @@ if user_input:
         }
     )
 
-
-    # Display assistant response
-    with st.chat_message("assistant"):
-        st.write(assistant_response)
+    st.rerun()

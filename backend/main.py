@@ -1,7 +1,13 @@
-from fastapi import FastAPI
-from pydantic import BaseModel
+from typing import Literal
 
-from backend.telecom_billing_agent_litellm_app import investigate_billing
+from fastapi import FastAPI
+from pydantic import BaseModel, Field
+
+from backend.telecom_billing_agent_litellm_app import (
+    investigate_billing
+)
+
+from backend.response_schema import AgentAPIResponse
 
 
 app = FastAPI(
@@ -11,28 +17,58 @@ app = FastAPI(
 )
 
 
+# ---------------------------------------------------------
+# Request models
+# ---------------------------------------------------------
+
+class ChatMessage(BaseModel):
+
+    role: Literal["user", "assistant"]
+    content: str
+
+
 class ChatRequest(BaseModel):
+
     message: str
 
+    history: list[ChatMessage] = Field(
+        default_factory=list
+    )
 
-class ChatResponse(BaseModel):
-    response: str
 
+# ---------------------------------------------------------
+# Health check
+# ---------------------------------------------------------
 
 @app.get("/health")
 def health_check():
+
     return {
         "status": "healthy"
     }
 
 
-@app.post("/chat", response_model=ChatResponse)
+# ---------------------------------------------------------
+# Chat endpoint
+# ---------------------------------------------------------
+
+@app.post(
+    "/chat",
+    response_model=AgentAPIResponse
+)
 def chat(request: ChatRequest):
 
+    conversation_history = [
+        message.model_dump()
+        for message in request.history
+    ]
+
     response = investigate_billing(
-        request.message
+        user_input=request.message,
+        history=conversation_history
     )
 
-    return {
-        "response": response
-    }
+    return AgentAPIResponse(
+        agent_type="BILLING_AGENT",
+        data=response
+    )
