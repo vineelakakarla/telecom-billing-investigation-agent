@@ -1,254 +1,28 @@
-import os
+from . import billing_data_tool as data
 
-from .billing_data_tool import (
-    get_customer_details,
-    get_account_details,
-    get_product_billing_information,
-    get_billing_information,
-    get_customer_billing_information,
-    search_billing_knowledge
-)
-
-LITELLM_TOOLS = [
-    {
-        "type": "function",
-        "function": {
-            "name": "get_customer_details",
-            "description": "Retrieve customer details using a customer ID.",
-            "parameters": {
-                "type": "object",
-                "properties": {
-                    "customer_id": {
-                        "type": "string",
-                        "description": "The customer ID."
-                    }
-                },
-                "required": ["customer_id"],
-                "additionalProperties": False
-            }
-        }
-    },
-
-    {
-        "type": "function",
-        "function": {
-            "name": "get_account_details",
-            "description": "Retrieve account details using an account ID.",
-            "parameters": {
-                "type": "object",
-                "properties": {
-                    "account_id": {
-                        "type": "string",
-                        "description": "The account ID."
-                    }
-                },
-                "required": ["account_id"],
-                "additionalProperties": False
-            }
-        }
-    },
-
-    {
-        "type": "function",
-        "function": {
-            "name": "get_product_billing_information",
-            "description": "Retrieve billing information associated with a product.",
-            "parameters": {
-                "type": "object",
-                "properties": {
-                    "product_id": {
-                        "type": "string",
-                        "description": "The product ID."
-                    }
-                },
-                "required": ["product_id"],
-                "additionalProperties": False
-            }
-        }
-    },
-
-    {
-        "type": "function",
-        "function": {
-            "name": "get_billing_information",
-            "description": "Retrieve detailed billing information using a bill ID.",
-            "parameters": {
-                "type": "object",
-                "properties": {
-                    "bill_id": {
-                        "type": "string",
-                        "description": "The bill ID."
-                    }
-                },
-                "required": ["bill_id"],
-                "additionalProperties": False
-            }
-        }
-    },
-
-    {
-        "type": "function",
-        "function": {
-            "name": "get_customer_billing_information",
-            "description": (
-                "Retrieve comprehensive billing information for a customer, "
-                "including bills, bill items and billing events."
-            ),
-            "parameters": {
-                "type": "object",
-                "properties": {
-                    "customer_id": {
-                        "type": "string",
-                        "description": "The customer ID."
-                    }
-                },
-                "required": ["customer_id"],
-                "additionalProperties": False
-            }
-        }
-    },
-
-    {
-    "type": "function",
-    "function": {
-        "name": "search_billing_knowledge",
-        "description": "Search the telecom billing knowledge base for relevant billing rules and guidance.",
-        "parameters": {
-            "type": "object",
-            "properties": {
-                "query": {
-                    "type": "string",
-                    "description": "Billing or telecom question to search."
-                }
-            },
-            "required": ["query"]
-        }
-    }
+# One registry supplies both the model definitions and execution dispatch.
+REGISTRY = {
+    'get_customer_details': (data.get_customer_details, 'customer_id', 'Retrieve one customer profile.'),
+    'get_customer_accounts': (data.get_customer_accounts, 'customer_id', 'Retrieve ALL accounts for a customer ID; no account ID required.'),
+    'get_account_details': (data.get_account_details, 'account_id', 'Retrieve one account profile.'),
+    'get_account_products': (data.get_account_products, 'account_id', 'Retrieve ALL products for an account.'),
+    'get_product_details': (data.get_product_details, 'product_id', 'Retrieve one product profile.'),
+    'get_account_bills': (data.get_account_bills, 'account_id', 'Retrieve ALL bill headers for an account, not just the latest.'),
+    'get_customer_bills': (data.get_customer_bills, 'customer_id', 'Retrieve ALL bill headers across a customer’s accounts, not just the latest.'),
+    'get_bill_details': (data.get_bill_details, 'bill_id', 'Retrieve one bill header.'),
+    'get_bill_items': (data.get_bill_items, 'bill_id', 'Retrieve ALL charges for a bill.'),
+    'get_events': (data.get_events, 'bill_item_id', 'Retrieve ALL usage events for a bill item.'),
+    'get_billing_information': (data.get_billing_information, 'bill_id', 'Retrieve a bill with its items and events for detailed analysis.'),
+    'get_product_billing_information': (data.get_product_billing_information, 'product_id', 'Retrieve product billing evidence.'),
+    'get_customer_billing_information': (data.get_customer_billing_information, 'customer_id', 'Retrieve comprehensive customer billing evidence, including accounts, products, bills and events; prefer narrower tools for simple lists.'),
+    'search_billing_knowledge': (data.search_billing_knowledge, 'query', 'Search billing knowledge and rules.')
 }
-]
+LITELLM_TOOLS = [{'type': 'function', 'function': {'name': name, 'description': desc, 'parameters': {'type': 'object', 'properties': {arg: {'type': 'string'}}, 'required': [arg], 'additionalProperties': False}}} for name, (_, arg, desc) in REGISTRY.items()]
 
-'''TOOLS = [
-    {
-        "type": "file_search",
-        "vector_store_ids": [VECTOR_STORE_ID]
-    },
-    {
-        "type": "function",
-        "name": "get_customer_details",
-        "description": "Retrieve customer details using a customer ID.",
-        "parameters": {
-            "type": "object",
-            "properties": {
-                "customer_id": {
-                    "type": "string",
-                    "description": "Customer ID, such as C1001."
-                }
-            },
-            "required": ["customer_id"],
-            "additionalProperties": False
-        },
-        "strict": True
-    },
-    {
-        "type": "function",
-        "name": "get_account_details",
-        "description": "Retrieve account details using an account ID.",
-        "parameters": {
-            "type": "object",
-            "properties": {
-                "account_id": {
-                    "type": "string",
-                    "description": "Account ID, such as A1002."
-                }
-            },
-            "required": ["account_id"],
-            "additionalProperties": False
-        },
-        "strict": True
-    },
-    {
-        "type": "function",
-        "name": "get_product_billing_information",
-        "description": (
-            "Retrieve a product and its related bills, bill items, "
-            "and billing events."
-        ),
-        "parameters": {
-            "type": "object",
-            "properties": {
-                "product_id": {
-                    "type": "string",
-                    "description": "Product ID, such as P10002."
-                }
-            },
-            "required": ["product_id"],
-            "additionalProperties": False
-        },
-        "strict": True
-    },
-    {
-        "type": "function",
-        "name": "get_billing_information",
-        "description": (
-            "Retrieve a bill and its related bill items and events."
-        ),
-        "parameters": {
-            "type": "object",
-            "properties": {
-                "bill_id": {
-                    "type": "string",
-                    "description": "Bill ID, such as B10001."
-                }
-            },
-            "required": ["bill_id"],
-            "additionalProperties": False
-        },
-        "strict": True
-    },
-    {
-        "type": "function",
-        "name": "get_customer_billing_information",
-        "description": (
-            "Retrieve all accounts, products, bills, bill items, "
-            "and events for a customer."
-        ),
-        "parameters": {
-            "type": "object",
-            "properties": {
-                "customer_id": {
-                    "type": "string",
-                    "description": "Customer ID, such as C1001."
-                }
-            },
-            "required": ["customer_id"],
-            "additionalProperties": False
-        },
-        "strict": True
-    }
-]'''
-
-
-def execute_tool(tool_name, arguments):
-    """Execute an AI-requested billing tool."""
-
-    if tool_name == "get_customer_details":
-        return get_customer_details(arguments["customer_id"])
-
-    elif tool_name == "get_account_details":
-        return get_account_details(arguments["account_id"])
-
-    elif tool_name == "get_product_billing_information":
-        return get_product_billing_information(arguments["product_id"])
-
-    elif tool_name == "get_billing_information":
-        return get_billing_information(arguments["bill_id"])
-
-    elif tool_name == "get_customer_billing_information":
-        return get_customer_billing_information(arguments["customer_id"])
-
-    elif tool_name == "search_billing_knowledge":
-        return search_billing_knowledge(arguments["query"])
-
-    return {
-        "error": f"Unknown tool: {tool_name}"
-    }
+def execute_tool(name, arguments):
+    if name not in REGISTRY:
+        raise ValueError('Unknown tool')
+    fn, arg, _ = REGISTRY[name]
+    if set(arguments) != {arg} or not isinstance(arguments[arg], str) or not arguments[arg].strip():
+        raise ValueError('Invalid tool arguments')
+    return fn(**arguments)

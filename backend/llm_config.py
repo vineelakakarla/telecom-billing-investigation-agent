@@ -15,6 +15,18 @@ MODEL_LIST = [
         }
     },
     {
+        "model_name": "telecom-agent-openrouter",
+        "litellm_params": {
+            "model": "openrouter/openrouter/free",
+            "api_key": os.getenv("OPENROUTER_API_KEY"),
+            "extra_body": {
+                "provider": {
+                    "require_parameters": True
+                }
+            }
+        }
+    },
+    {
         "model_name": "telecom-agent-fallback",
         "litellm_params": {
             "model": "groq/openai/gpt-oss-120b",
@@ -24,7 +36,7 @@ MODEL_LIST = [
 ]
 FALLBACKS = [
     {
-        "telecom-agent": ["telecom-agent-fallback"]
+        "telecom-agent": ["telecom-agent-openrouter", "telecom-agent-fallback"]
     }
 ]
 

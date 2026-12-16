@@ -1,404 +1,183 @@
 from decimal import Decimal
 from html import escape
-
 import streamlit as st
 
-
-# ==================================================
-# COMMON FORMATTING FUNCTIONS
-# ==================================================
-
-CURRENCY_SYMBOLS = {
-    "USD": "$",
-    "INR": "₹",
-    "EUR": "€",
-    "GBP": "£",
-    "JPY": "¥"
-}
-
-
+CURRENCY_SYMBOLS = {'USD':'$', 'INR':'₹', 'EUR':'€', 'GBP':'£', 'JPY':'¥'}
 def format_currency(amount, currency):
-
     if amount is None:
-        return "Not available"
+        return 'Not available'
+    return f'{CURRENCY_SYMBOLS.get(currency, currency + " ")}{Decimal(str(amount)):,.2f}'
 
-    value = Decimal(str(amount))
-
-    currency = currency.upper()
-
-    symbol = CURRENCY_SYMBOLS.get(
-        currency,
-        f"{currency} "
-    )
-
-    return f"{symbol}{value:,.2f}"
+def cell(value):
+    return escape('—' if value is None else str(value))
 
 
 def render_text(content):
-
-    if content:
-        st.html(
-            f"""
-            <div style="
-                white-space: pre-wrap;
-                overflow-wrap: anywhere;
-                line-height: 1.6;
-                margin-bottom: 8px;
-            ">{escape(str(content))}</div>
-            """
-        )
+    if content is not None and content != '':
+        st.html(f'<div style="white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.4;font-size:.9rem">{cell(content)}</div>')
 
 
 def render_heading(heading):
-
-    st.html(
-        f"""
-        <h4 style="
-            font-size: 18px;
-            font-weight: 600;
-            margin-top: 16px;
-            margin-bottom: 8px;
-        ">{escape(str(heading))}</h4>
-        """
-    )
-
-
-def render_bullets(items):
-
-    if not items:
-        return
-
-    list_items = "".join(
-        f"<li>{escape(str(item))}</li>"
-        for item in items
-    )
-
-    st.html(
-        f"""
-        <ul style="
-            line-height: 1.6;
-            padding-left: 24px;
-            margin-bottom: 8px;
-        ">{list_items}</ul>
-        """
-    )
+    st.html(f'<div style="font-size:1rem;font-weight:650;margin:2px 0">{cell(heading)}</div>')
 
 
 def render_section(heading, content):
-
     if content:
-        render_heading(heading)
-        render_text(content)
+        st.html(f'<div style="font-size:.9rem;line-height:1.4"><strong>{cell(heading)}</strong><div style="white-space:pre-wrap">{cell(content)}</div></div>')
 
 
-# ==================================================
-# GENERAL KNOWLEDGE
-# ==================================================
+def render_bullets(items):
+    if items:
+        st.html('<ul style="margin:0;padding-left:1.2rem;font-size:.9rem">' + ''.join(f'<li>{cell(x)}</li>' for x in items) + '</ul>')
+
+
+def normalized(label):
+    return ''.join(c for c in str(label).lower() if c.isalnum())
+
+
+SHORT_LABELS = {'basesubscriptioncharge':'Base charge','billingperiod':'Period','billingcycle':'Cycle','accounttype':'Type','monthlycharge':'Monthly charge','usagecharge':'Usage','roamingcharge':'Roaming','taxamount':'Tax','totalamount':'Total'}
+MONEY_FIELDS = {'basesubscriptioncharge','basecharge','subscriptioncharge','monthlycharge','usagecharge','roamingcharge','taxamount','totalamount','amount','charge','total','tax','usage','roaming'}
+
+
+def display_value(label, value, currency=None):
+    if value is None:
+        return '—'
+    key = normalized(label)
+    if key in MONEY_FIELDS and currency:
+        try:
+            return format_currency(value, str(currency))
+        except (ValueError, ArithmeticError):
+            pass
+    if isinstance(value, bool):
+        return 'Yes' if value else 'No'
+    return str(value)
+
+
+def table_html(columns, records):
+    if not records:
+        return ''
+    keys = [normalized(c) for c in columns]
+    currency_idx = keys.index('currency') if 'currency' in keys else None
+    def is_numeric(i):
+        if keys[i] in MONEY_FIELDS:
+            return True
+        values = [r[i] for r in records if r[i] is not None]
+        return bool(values) and all(isinstance(v, (int, float, Decimal)) and not isinstance(v, bool) for v in values) and not keys[i].endswith(('id', 'code', 'number'))
+    alignments = ['right' if is_numeric(i) else 'left' for i in range(len(columns))]
+    header = ''.join(f'<th scope="col" style="position:sticky;top:0;z-index:1;background:var(--secondary-background-color,#f2f3f5);padding:12px 18px;text-align:{align};white-space:nowrap;border-bottom:1px solid rgba(128,128,128,.45);min-width:110px">{cell(c)}</th>' for c,align in zip(columns,alignments))
+    rows = []
+    for row in records:
+        currency = row[currency_idx] if currency_idx is not None else None
+        cells = []
+        for c,v,align in zip(columns,row,alignments):
+            cells.append(f'<td style="padding:11px 18px;text-align:{align};white-space:nowrap;border-bottom:1px solid rgba(128,128,128,.22);font-variant-numeric:tabular-nums">{cell(display_value(c,v,currency))}</td>')
+        rows.append('<tr>'+''.join(cells)+'</tr>')
+    return '<div tabindex="0" role="region" aria-label="Scrollable records table" style="overflow:auto;max-height:420px;max-width:100%;border:1px solid rgba(128,128,128,.35);border-radius:6px"><table style="width:100%;min-width:max-content;border-collapse:separate;border-spacing:0;font-size:.95rem;line-height:1.5"><thead><tr>'+header+'</tr></thead><tbody>'+''.join(rows)+'</tbody></table></div>'
+
+
+def render_table(columns, records):
+    if records:
+        st.html(table_html(columns, records))
+
+
+def attributes_html(attributes):
+    currency = next((a['value'] for a in attributes if normalized(a['label']) == 'currency'), None)
+    return '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(180px,100%),1fr));gap:8px 16px;padding:8px 0">'+''.join(f'<div style="min-width:0;overflow-wrap:anywhere"><div style="font-size:.75rem;opacity:.75">{cell(a["label"])}</div><div style="font-size:.9rem;font-weight:500">{cell(display_value(a["label"],a["value"],currency))}</div></div>' for a in attributes)+'</div>'
+
+
+def render_entity_details(data):
+    render_heading(data['title'])
+    render_text(data.get('summary'))
+    for group in data.get('groups', []):
+        attrs = group.get('attributes', [])
+        columns = group.get('columns', [])
+        records = group.get('records', [])
+        render_heading(group['title'])
+        if attrs:
+            st.html(attributes_html(attrs))
+        if not records:
+            if not attrs:
+                render_text('No records included in this group.')
+            continue
+        render_table(columns, records)
+
 
 def render_general_knowledge(data):
-
-    render_heading(data["title"])
-
-    render_text(data["answer"])
-
-    for section in data.get("sections", []):
-
-        render_heading(section["heading"])
-
-        render_text(section.get("description"))
-
-        render_bullets(section.get("points", []))
-
-
-# ==================================================
-# COMMON INVESTIGATION DETAILS
-# ==================================================
+    render_section(data['title'], data['answer'])
+    for section in data.get('sections', []):
+        render_heading(section['heading'])
+        render_text(section.get('description'))
+        render_bullets(section.get('points', []))
 
 def render_investigation_details(data):
-
-    render_section(
-        "Investigation Summary",
-        data.get("investigation_summary")
-    )
-
-    render_section(
-        "Root Cause",
-        data.get("root_cause")
-    )
-
-    if data.get("evidence"):
-
-        render_heading("Evidence")
-
-        render_bullets(data["evidence"])
-
-
-# ==================================================
-# BILLING IMPACT
-# ==================================================
-
-def render_billing_impact(impact):
-
-    if not impact:
-        return
-
-    render_heading("Billing Impact")
-
-    currency = impact["currency"]
-
-    if impact.get("total_bill") is not None:
-
-        st.metric(
-            "Total Bill",
-            format_currency(
-                impact["total_bill"],
-                currency
-            )
-        )
-
-    charges = impact.get("charges", [])
-
-    if charges:
-
-        rows = [
-            {
-                "Charge": charge["description"],
-                "Amount": format_currency(
-                    charge["amount"],
-                    currency
-                )
-            }
-            for charge in charges
-        ]
-
-        st.dataframe(
-            rows,
-            hide_index=True,
-            width="stretch"
-        )
-
-    render_text(impact.get("explanation"))
-
-
-# ==================================================
-# BILL COMPARISON
-# ==================================================
-
-def render_bill_comparison(comparison):
-
-    if not comparison:
-        return
-
-    render_heading("Bill Comparison")
-
-    currency = comparison["currency"]
-
-    current_bill = Decimal(
-        str(comparison["current_bill"])
-    )
-
-    previous_bill = Decimal(
-        str(comparison["previous_bill"])
-    )
-
-    difference = current_bill - previous_bill
-
-    col1, col2, col3 = st.columns(3)
-
-    col1.metric(
-        "Previous Bill",
-        format_currency(previous_bill, currency)
-    )
-
-    col2.metric(
-        "Current Bill",
-        format_currency(current_bill, currency)
-    )
-
-    col3.metric(
-        "Difference",
-        format_currency(difference, currency)
-    )
-
-    render_text(comparison.get("explanation"))
-
-
-# ==================================================
-# BILLING INVESTIGATION
-# ==================================================
+    render_section('Investigation Summary', data.get('investigation_summary'))
+    render_section('Root Cause', data.get('root_cause'))
+    if data.get('evidence'):
+        with st.expander('Investigation evidence'):
+            render_bullets(data['evidence'])
 
 def render_billing_investigation(data):
-
     render_investigation_details(data)
-
-    render_billing_impact(
-        data.get("billing_impact")
-    )
-
-    render_bill_comparison(
-        data.get("comparison")
-    )
-
-    render_section(
-        "Next Action",
-        data.get("next_action")
-    )
-
-
-# ==================================================
-# CUSTOMER COMPLAINT INVESTIGATION
-# ==================================================
+    if impact := data.get('billing_impact'):
+        render_heading('Billing Impact')
+        currency = impact['currency']
+        render_text('Total Bill: ' + format_currency(impact.get('total_bill'), currency))
+        render_table(['Charge','Amount'], [[c['description'],format_currency(c['amount'],currency)] for c in impact.get('charges',[])])
+        render_text(impact.get('explanation'))
+    if comparison := data.get('comparison'):
+        render_heading('Bill Comparison')
+        current = Decimal(str(comparison['current_bill']))
+        previous = Decimal(str(comparison['previous_bill']))
+        currency = comparison['currency']
+        for col, label, value in zip(st.columns(3), ['Previous Bill','Current Bill','Difference'], [previous,current,current-previous]):
+            with col:
+                render_text(label)
+                render_heading(format_currency(value,currency))
+        render_text(comparison.get('explanation'))
+    render_section('Next Action',data.get('next_action'))
 
 def render_complaint_investigation(data):
-
-    render_section(
-        "Complaint Category",
-        data.get("category")
-    )
-
+    render_section('Complaint Category',data.get('category'))
     render_investigation_details(data)
-
-    render_heading("Previous Complaints")
-
-    previous_complaints = data.get(
-        "previous_complaints"
-    )
-
-    if previous_complaints is None:
-
-        render_text(
-            "Complaint history is unavailable or was not checked."
-        )
-
-    elif not previous_complaints:
-
-        render_text("No previous complaints found.")
-
+    render_heading('Previous Complaints')
+    complaints = data.get('previous_complaints')
+    if complaints is None:
+        render_text('Complaint history unavailable or not checked.')
+    elif not complaints:
+        render_text('No previous complaints found.')
     else:
-
-        st.dataframe(
-            previous_complaints,
-            hide_index=True,
-            width="stretch"
-        )
-
-    render_heading("Outage Information")
-
-    outage = data.get("outage_information")
-
-    if not outage or outage.get("outage_detected") is None:
-
-        render_text("Outage status is unknown.")
-
-    elif outage["outage_detected"]:
-
-        render_text("A relevant outage was identified.")
-
-        render_text(outage.get("outage_id"))
-
-        render_text(outage.get("description"))
-
-        render_text(outage.get("estimated_resolution"))
-
-    else:
-
-        render_text("No relevant outage was identified.")
-
-    if data.get("billing_investigation"):
-
-        render_heading("Detailed Billing Investigation")
-
-        render_billing_investigation(
-            data["billing_investigation"]
-        )
-
-    render_section(
-        "Recommended Action",
-        data.get("recommended_action")
-    )
-
-    escalation = data.get("escalation")
-
-    if escalation and escalation.get("required"):
-
-        render_heading("Escalation Recommendation")
-
-        render_text(escalation.get("reason"))
-
-        render_section(
-            "Recommended Team",
-            escalation.get("recommended_team")
-        )
-
-        render_text("CSR approval is required.")
-
-    render_section(
-        "Suggested Customer Response",
-        data.get("customer_response")
-    )
-
-
-# ==================================================
-# CLARIFICATION
-# ==================================================
+        columns = ['complaint_id','category','status','summary']
+        render_table(columns, [[r.get(c) for c in columns] for r in complaints])
+    render_heading('Outage Information')
+    outage = data.get('outage_information') or {}
+    status = outage.get('outage_detected')
+    render_text('Outage status unknown.' if status is None else 'Relevant outage identified.' if status else 'No relevant outage identified.')
+    for key in ['outage_id','description','estimated_resolution']:
+        render_text(outage.get(key))
+    if data.get('billing_investigation'):
+        render_billing_investigation(data['billing_investigation'])
+    render_section('Recommended Action',data.get('recommended_action'))
+    if (escalation := data.get('escalation')) and escalation.get('required'):
+        render_section('Escalation Recommendation',escalation.get('reason'))
+        render_section('Recommended Team',escalation.get('recommended_team'))
+        render_text('CSR approval is required.')
+    render_section('Suggested Customer Response',data.get('customer_response'))
 
 def render_clarification(data):
-
-    render_text(data["message"])
-
-    render_bullets(
-        data.get("required_information", [])
-    )
-
-
-# ==================================================
-# ERROR
-# ==================================================
+    render_text(data['message'])
+    render_bullets(data.get('required_information',[]))
 
 def render_error(data):
+    render_section('Unable to Complete Request',data['message'])
 
-    render_heading("Unable to Complete Request")
-
-    render_text(data["message"])
-
-
-# ==================================================
-# MAIN RESPONSE RENDERER
-# ==================================================
-
-RESPONSE_RENDERERS = {
-    "GENERAL_KNOWLEDGE": render_general_knowledge,
-    "BILLING_INVESTIGATION": render_billing_investigation,
-    "COMPLAINT_INVESTIGATION": render_complaint_investigation,
-    "CLARIFICATION_REQUIRED": render_clarification,
-    "ERROR": render_error
-}
-
-
+RESPONSE_RENDERERS = {'GENERAL_KNOWLEDGE':render_general_knowledge,'ENTITY_DETAILS':render_entity_details,'BILLING_INVESTIGATION':render_billing_investigation,'COMPLAINT_INVESTIGATION':render_complaint_investigation,'CLARIFICATION_REQUIRED':render_clarification,'ERROR':render_error}
 def render_response(response):
-
-    if not isinstance(response, dict):
-
-        render_text("Invalid response received.")
-
+    data = response.get('data') if isinstance(response,dict) else None
+    if not isinstance(data,dict):
+        render_text('Invalid response received.')
         return
-
-    data = response.get("data")
-
-    if not isinstance(data, dict):
-
-        render_text("Response data is unavailable.")
-
-        return
-
-    response_type = data.get("response_type")
-
-    renderer = RESPONSE_RENDERERS.get(response_type)
-
-    if renderer is None:
-
-        render_text("Unsupported response type.")
-
-        return
-
-    renderer(data)
+    renderer = RESPONSE_RENDERERS.get(data.get('response_type'))
+    if renderer:
+        renderer(data)
+    else:
+        render_text('Unsupported response type.')

@@ -2,20 +2,12 @@ from typing import Literal, Annotated
 from decimal import Decimal
 from uuid import uuid4
 
-from pydantic import BaseModel, Field, ConfigDict
+from pydantic import BaseModel, Field, ConfigDict, model_validator
 
-
-# ==================================================
-# BASE MODEL
-# ==================================================
 
 class ResponseModel(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-
-# ==================================================
-# COMMON RESPONSE MODELS
-# ==================================================
 
 class KnowledgeSection(ResponseModel):
     heading: str
@@ -41,9 +33,43 @@ class ErrorResponse(ResponseModel):
     message: str
 
 
-# ==================================================
-# BILLING INVESTIGATION MODELS
-# ==================================================
+# Generic entity retrieval
+EntityType = Literal[
+    "CUSTOMER", "ACCOUNT", "PRODUCT", "BILL", "BILL_ITEM",
+    "BILLING_EVENT", "MIXED"
+]
+EntityValue = str | bool | int | Decimal | None
+
+
+class EntityAttribute(ResponseModel):
+    label: str
+    value: EntityValue
+
+
+class EntityGroup(ResponseModel):
+    title: str
+    attributes: list[EntityAttribute] = Field(default_factory=list)
+    columns: list[str] = Field(default_factory=list)
+    records: list[list[EntityValue]] = Field(default_factory=list)
+
+    @model_validator(mode="after")
+    def validate_records(self):
+        if self.records and not self.columns:
+            raise ValueError("Records require columns")
+        if len(set(self.columns)) != len(self.columns):
+            raise ValueError("Column names must be unique")
+        if any(len(row) != len(self.columns) for row in self.records):
+            raise ValueError("Each record must match the number of columns")
+        return self
+
+
+class EntityDetailsResponse(ResponseModel):
+    response_type: Literal["ENTITY_DETAILS"]
+    entity_type: EntityType
+    title: str
+    summary: str | None = None
+    groups: list[EntityGroup] = Field(default_factory=list)
+
 
 class BillingCharge(ResponseModel):
     description: str
@@ -81,10 +107,6 @@ class BillingInvestigationResponse(InvestigationDetails):
     next_action: str | None = None
 
 
-# ==================================================
-# CUSTOMER COMPLAINT INVESTIGATION MODELS
-# ==================================================
-
 class PreviousComplaint(ResponseModel):
     complaint_id: str
     category: str
@@ -107,43 +129,28 @@ class EscalationRecommendation(ResponseModel):
 
 class ComplaintInvestigationResponse(InvestigationDetails):
     response_type: Literal["COMPLAINT_INVESTIGATION"]
-
     category: str
-
     previous_complaints: list[PreviousComplaint] | None = None
-
     outage_information: OutageInformation | None = None
-
     billing_investigation: BillingInvestigationResponse | None = None
-
-    recommended_action: Literal[
-        "RESOLVE",
-        "IN_PROGRESS",
-        "ESCALATE"
-    ]
-
+    recommended_action: Literal["RESOLVE", "IN_PROGRESS", "ESCALATE"]
     escalation: EscalationRecommendation | None = None
-
     customer_response: str
 
 
-# ==================================================
-# UNIFIED AGENT RESPONSE
-# ==================================================
-
-AgentResponse = Annotated[
-    GeneralKnowledgeResponse
-    | BillingInvestigationResponse
-    | ComplaintInvestigationResponse
-    | ClarificationResponse
-    | ErrorResponse,
+BillingAgentResponse = Annotated[
+    GeneralKnowledgeResponse | EntityDetailsResponse |
+    BillingInvestigationResponse | ClarificationResponse | ErrorResponse,
     Field(discriminator="response_type")
 ]
 
+AgentResponse = Annotated[
+    GeneralKnowledgeResponse | EntityDetailsResponse |
+    BillingInvestigationResponse | ComplaintInvestigationResponse |
+    ClarificationResponse | ErrorResponse,
+    Field(discriminator="response_type")
+]
 
-# ==================================================
-# API RESPONSE METADATA
-# ==================================================
 
 class ComplaintContext(ResponseModel):
     complaint_id: str
@@ -153,16 +160,7 @@ class ComplaintContext(ResponseModel):
 
 class AgentAPIResponse(ResponseModel):
     schema_version: Literal["1.0"] = "1.0"
-
-    request_id: str = Field(
-        default_factory=lambda: str(uuid4())
-    )
-
-    agent_type: Literal[
-        "BILLING_AGENT",
-        "COMPLAINT_AGENT"
-    ]
-
+    request_id: str = Field(default_factory=lambda: str(uuid4()))
+    agent_type: Literal["BILLING_AGENT", "COMPLAINT_AGENT"]
     complaint_context: ComplaintContext | None = None
-
     data: AgentResponse
