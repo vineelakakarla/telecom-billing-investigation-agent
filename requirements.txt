@@ -1,6 +1,8 @@
-openai
-streamlit
-litellm
-fastapi
-uvicorn
-pydantic>=2.0,<3.0
+streamlit==1.64.0
+fastapi==0.142.2
+uvicorn==0.54.0
+litellm==1.103.1
+openai==3.66.0
+pydantic==2.13.5
+python-dotenv==1.2.4
+requests==2.34.2
