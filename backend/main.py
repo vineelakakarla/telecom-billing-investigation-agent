@@ -1,6 +1,9 @@
+import os
+from secrets import compare_digest
 from typing import Literal
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Depends, HTTPException
+from fastapi.security import APIKeyHeader
 from pydantic import BaseModel, Field
 
 from backend.telecom_billing_agent_litellm_app import (
@@ -15,6 +18,19 @@ app = FastAPI(
     description="Backend API for the telecom billing investigation agent",
     version="1.0.0"
 )
+
+
+api_key_header = APIKeyHeader(name="X-API-Key", auto_error=False)
+
+
+def require_api_key(api_key: str | None = Depends(api_key_header)):
+    expected = os.getenv("BILLING_API_KEY")
+    if not expected:
+        if os.getenv("RENDER") or os.getenv("REQUIRE_API_KEY") == "true":
+            raise HTTPException(status_code=503, detail="API authentication is not configured")
+        return
+    if not api_key or not compare_digest(api_key.encode(), expected.encode()):
+        raise HTTPException(status_code=401, detail="Invalid or missing API key")
 
 
 # ---------------------------------------------------------
@@ -54,7 +70,8 @@ def health_check():
 
 @app.post(
     "/chat",
-    response_model=AgentAPIResponse
+    response_model=AgentAPIResponse,
+    dependencies=[Depends(require_api_key)]
 )
 def chat(request: ChatRequest):
 

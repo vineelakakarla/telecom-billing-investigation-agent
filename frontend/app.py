@@ -3,9 +3,23 @@ import os
 from uuid import uuid4
 import requests
 import streamlit as st
+from dotenv import load_dotenv
 from response_formatter import render_response, render_text
 
-BACKEND_URL = os.getenv('BACKEND_URL', 'http://127.0.0.1:8001').rstrip('/')
+
+load_dotenv()
+
+def config_value(name, default=''):
+    value = os.getenv(name)
+    if value is not None:
+        return value
+    try:
+        return st.secrets.get(name, default)
+    except (FileNotFoundError, KeyError):
+        return default
+
+BACKEND_URL = config_value('BACKEND_URL', 'http://127.0.0.1:8001').rstrip('/')
+BILLING_API_KEY = config_value('BILLING_API_KEY')
 REQUEST_TIMEOUT = 180
 
 def create_error_response(message):
@@ -22,7 +36,7 @@ def build_history(messages):
 
 def call_backend(user_input, history):
     try:
-        response = requests.post(f'{BACKEND_URL}/chat', json={'message': user_input, 'history': history}, timeout=REQUEST_TIMEOUT)
+        response = requests.post(f'{BACKEND_URL}/chat', json={'message': user_input, 'history': history}, headers={'X-API-Key': BILLING_API_KEY} if BILLING_API_KEY else {}, timeout=REQUEST_TIMEOUT)
         response.raise_for_status()
         result = response.json()
         if not isinstance(result, dict) or not isinstance(result.get('data'), dict) or not result['data'].get('response_type'):
